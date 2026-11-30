@@ -10,7 +10,7 @@ anmelden. Die „Systemtaste“ gilt nach 5 Sekunden automatisch als gedrückt.
 
 Bietet Lookup, Anmeldung, getCurrentState und den Ereignis-WebSocket mit
 Beispielgeräten (Thermostate, Fensterkontakte, Bewegungs-, Rauch- und
-Wassermelder, Messsteckdose, Außensensor) und ändert regelmäßig Messwerte.
+Wassermelder, Messsteckdose, Außensensor, Fußbodenheizungsaktor) und ändert regelmäßig Messwerte.
 """
 import base64
 import copy
@@ -104,6 +104,13 @@ def make_state():
         "3014F711A0000EBD8999A010", "Fenster", "SHUTTER_CONTACT", "HmIP-SWDO",
         _base(rssi=-88, unreach=True),
         {"functionalChannelType": "SHUTTER_CONTACT_CHANNEL", "windowState": "CLOSED", "eventDelay": 0})
+    fal = [{"functionalChannelType": "FLOOR_TERMINAL_BLOCK_CHANNEL", "valvePosition": vp, "label": lb}
+           for vp, lb in ((0.35, "Bad"), (0.0, "Küche"), (0.6, ""), (0.15, ""), (1.0, ""), (0.0, ""))]
+    d["3014F711A0000EBD8999A011"] = _dev(
+        "3014F711A0000EBD8999A011", "Fußbodenheizung", "FLOOR_TERMINAL_BLOCK_6", "HmIP-FAL230-C6",
+        _base(rssi=-52, mains=True, chtype="DEVICE_GLOBAL_PUMP_CONTROL", globalPumpControl=True,
+              heatingValveType="NORMALLY_CLOSE", frostProtectionTemperature=8.0),
+        *fal, permanent=True)
 
     rooms = {
         "Wohnzimmer": ["3014F711A0000EBD8999A001", "3014F711A0000EBD8999A002"],
@@ -113,6 +120,7 @@ def make_state():
         "Büro": ["3014F711A0000EBD8999A008"],
         "Bad": ["3014F711A0000EBD8999A009"],
         "Küche": ["3014F711A0000EBD8999A010"],
+        "Hauswirtschaft": ["3014F711A0000EBD8999A011"],
     }
     groups = {}
     for i, (name, devs) in enumerate(rooms.items()):
@@ -176,6 +184,9 @@ class Sim:
                 with self.lock:
                     cur = self.state["devices"]["3014F711A0000EBD8999A006"]["functionalChannels"]["1"]["motionDetected"]
                 self.set("3014F711A0000EBD8999A006", 1, "motionDetected", not cur)
+            if random.random() < 0.15:
+                self.set("3014F711A0000EBD8999A011", random.randint(1, 6), "valvePosition",
+                         round(random.choice([0, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0]), 2))
             if random.random() < 0.1:
                 self.set("3014F711A0000EBD8999A004", 1, "windowState", random.choice(["OPEN", "CLOSED", "TILTED"]))
 

@@ -121,15 +121,18 @@ class Bridge:
             if changed:
                 self._rebuild()
 
-    def _rebuild(self):
+    def _rebuild(self, publish=True):
         h = self.cfg.get("hmip")
-        new = {d["id"]: d for d in analyse_state(self.state, h["raw_values"], h["weather"])}
+        names = {did: c["channel_names"] for did, c in (self.cfg.get("devices") or {}).items()
+                 if isinstance(c, dict) and c.get("channel_names")}
+        new = {d["id"]: d for d in analyse_state(self.state, h["raw_values"], h["weather"], names)}
         for did in [d for d in self.devices if d not in new]:
             self._clear_device_topics(did)
         self.devices = new
         self._assign_topics()
         self._record_history()
-        self._publish_all()
+        if publish:
+            self._publish_all()
 
     def _assign_topics(self):
         m = self.cfg.get("mqtt")
@@ -266,7 +269,7 @@ class Bridge:
                     self._publish_all(force=True)
 
     # ------------------------------------------------------------ Aktionen aus der Weboberfläche
-    def set_device(self, did, name, topic, enabled, no_base=False, off_values=None):
+    def set_device(self, did, name, topic, enabled, no_base=False, off_values=None, channel_names=None):
         with self.lock:
             dev = self.devices.get(did)
             if not dev:
@@ -286,8 +289,26 @@ class Bridge:
                 topic=topic if topic and topic != auto_topic else None,
                 enabled=None if enabled is not False else False,
                 no_base=True if no_base else None,
-                off_values=sorted(set(off_values)) if off_values else None,
             )
+            # Werteauswahl über (Kanal, Feld) merken – Schlüssel ändern sich beim Umbenennen von Kanälen
+            off_in = set(off_values or [])
+            pairs = {(v["channel"], v["field"]) for v in dev["values"] if v["key"] in off_in}
+            unknown = off_in - {v["key"] for v in dev["values"]}
+            if channel_names is not None:
+                clean = {}
+                for k, v in dict(channel_names).items():
+                    v = str(v or "").strip()
+                    if not str(k).isdigit():
+                        raise ValueError("Ungültige Kanalnummer")
+                    if len(v) > 60:
+                        raise ValueError("Kanalname zu lang (höchstens 60 Zeichen)")
+                    if v:
+                        clean[str(int(k))] = v
+                self.cfg.set_device(did, channel_names=clean or None)
+            self._rebuild(publish=False)
+            dev = self.devices.get(did, dev)
+            off = unknown | {v["key"] for v in dev["values"] if (v["channel"], v["field"]) in pairs}
+            self.cfg.set_device(did, off_values=sorted(off) if off else None)
             self._assign_topics()
             self._publish_all()
 
@@ -349,7 +370,7 @@ class Bridge:
             for did, dev in sorted(self.devices.items(), key=lambda x: (x[1]["virtual"], not x[1]["room"], x[1]["room"].lower(),
                                                                          x[1].get("name", "").lower())):
                 d = {k: dev.get(k) for k in ("id", "name", "name_auto", "room", "model", "type", "type_name", "firmware",
-                                             "available", "permanent", "last_update", "topic", "topic_auto", "full_topic", "no_base", "off_values",
+                                             "available", "permanent", "last_update", "topic", "topic_auto", "full_topic", "no_base", "off_values", "channels",
                                              "enabled", "virtual")}
                 d["values"] = []
                 for v in dev["values"]:

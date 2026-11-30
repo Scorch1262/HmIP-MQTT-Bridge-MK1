@@ -156,6 +156,9 @@ main{padding:18px 20px 40px;max-width:1500px;margin:0 auto}
 .vchk small{display:block;font-family:var(--mono);font-size:10.5px;line-height:1.6;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vchk.no span{color:var(--mute);text-decoration:line-through}
 .val.ns{opacity:.38}
+.chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 14px}
+.chgrid .f label b{color:var(--amber);font-weight:500}
+.val .l2{font-size:9px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;letter-spacing:.04em}
 .big-ok{color:var(--green)}.big-err{color:var(--red)}.big-warn{color:var(--amber)}
 @media (max-width:900px){.two{grid-template-columns:1fr}}
 @media (max-width:600px){
@@ -324,7 +327,10 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let D=null,view='ov',devSig='',settingsLoaded=false,roomSig='';
 const STATUS=new Set(['batterie_schwach','nicht_erreichbar','rssi_geraet','rssi_ap','duty_cycle_limit','konfig_ausstehend','unterspannung','ueberhitzt','ueberlastet','bediensperre','sabotage']);
-const base=k=>k.replace(/_\d+$/,'');
+const base=k=>k.replace(/^.*\//,'').replace(/_\d+$/,'');
+const CHT={FLOOR_TERMINAL_BLOCK_CHANNEL:'Heizkreis',FLOOR_TERMINAL_BLOCK_MECHANIC_CHANNEL:'Heizkreis',
+  FLOOR_TERMINAL_BLOCK_LOCAL_PUMP_CHANNEL:'Pumpe',SWITCH_CHANNEL:'Schaltkanal',SWITCH_MEASURING_CHANNEL:'Schaltkanal',
+  MULTI_MODE_INPUT_CHANNEL:'Eingang',SHUTTER_CHANNEL:'Rollladen',DIMMER_CHANNEL:'Dimmer',CLIMATE_SENSOR_CHANNEL:'Klimasensor'};
 
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
@@ -394,7 +400,7 @@ function badges(d){
 }
 function card(d,showStat){
   const vs=d.values.filter(v=>showStat||!STATUS.has(base(v.key)));
-  const vals=vs.length?vs.map(v=>'<div class="val c-'+esc(base(v.key))+(v.kind==='text'?' t':'')+(v.send?'':' ns')+'"'+(v.send?'':' title="wird nicht per MQTT gesendet"')+'><div class="l">'+esc(v.label)+'</div><div class="n">'+fmtVal(v)+'</div>'+
+  const vals=vs.length?vs.map(v=>'<div class="val c-'+esc(base(v.key))+(v.kind==='text'?' t':'')+(v.send?'':' ns')+'" title="'+esc(v.label)+(v.send?'':' – wird nicht per MQTT gesendet')+'"><div class="l">'+esc(v.channel_name||v.label)+'</div>'+(v.channel_name?'<div class="l2">'+esc(v.base_label||'')+'</div>':'')+'<div class="n">'+fmtVal(v)+'</div>'+
     (v.kind==='num'?spark(v.hist,COL[base(v.key)]||'#8796a3'):'')+'</div>').join('')
     :'<div class="empty" style="padding:0">Keine Messwerte</div>';
   const meta=[d.model,d.type_name,d.virtual?'':(d.last_update?'Meldung '+ago(d.last_update):'')].filter(Boolean).join(' · ');
@@ -466,7 +472,7 @@ function render(){
   }
   if(view==='dev'){
     const q=$('dq').value.toLowerCase();
-    const sig=q+JSON.stringify(D.devices.map(d=>[d.id,d.name,d.topic,d.enabled,d.no_base,d.available,d.room,d.firmware,d.off_values,d.values.map(v=>v.key)]));
+    const sig=q+JSON.stringify(D.devices.map(d=>[d.id,d.name,d.topic,d.enabled,d.no_base,d.available,d.room,d.firmware,d.off_values,d.values.map(v=>v.key),d.channels]));
     const focused=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#devlist');
     if(sig!==devSig&&!focused){
       devSig=sig;
@@ -486,6 +492,11 @@ function render(){
         '<dt>Typ</dt><dd>'+esc(d.type||'–')+'</dd><dt>Firmware</dt><dd>'+esc(d.firmware||'–')+'</dd>'+
         '<dt>Geräte-ID</dt><dd>'+esc(d.virtual?'–':d.id)+'</dd><dt>Letzte Meldung</dt><dd>'+(d.last_update?new Date(d.last_update*1000).toLocaleString('de-DE'):'–')+'</dd>'+
         '</dl>'+
+        (d.channels&&d.channels.length?'<div style="margin-top:16px"><div class="f"><label>Kanalnamen ('+d.channels.length+' Kanäle)</label></div>'+
+          '<div class="chgrid">'+d.channels.map(c=>'<div class="f"><label><b>K'+c.index+'</b> · '+esc(CHT[c.type]||'Kanal')+'</label>'+
+          '<input type="text" class="cn-'+esc(d.id)+'" data-i="'+c.index+'" value="'+esc(c.name)+'" maxlength="60" placeholder="'+esc(c.app_label||('Kanal '+c.index))+'">'+
+          '<div class="h">'+(c.app_label?'In der App: '+esc(c.app_label):'Ohne Namen in der App')+'</div></div>').join('')+'</div>'+
+          '<div class="note">Leer lassen = Name aus der App. Benannte Kanäle bekommen ein eigenes Unter-Topic, z. B. <span style="font-family:var(--mono)">'+esc(d.full_topic)+'/bad/ventil</span>; ohne Namen heißt es <span style="font-family:var(--mono)">ventil_1</span>, <span style="font-family:var(--mono)">ventil_2</span> …</div></div>':'')+
         '<div class="f" style="margin-top:16px"><label>Werte per MQTT senden ('+d.values.filter(v=>v.send).length+' von '+d.values.length+')</label>'+
         (d.values.length?'<div class="vsel">'+d.values.map(v=>'<label class="vchk'+(v.send?'':' no')+'"><input type="checkbox" class="vs-'+esc(d.id)+'" data-k="'+esc(v.key)+'"'+(v.send?' checked':'')+' onchange="this.parentNode.classList.toggle(\'no\',!this.checked)">'+
           '<div><span>'+esc(v.label)+'</span><small>'+esc(v.key)+' · '+esc(v.payload||'–')+(v.unit?' '+esc(v.unit):'')+'</small></div></label>').join('')+'</div>'+
@@ -552,7 +563,8 @@ async function logout(){
 }
 async function saveDev(id){
   const r=await api('/api/device',{id,name:$('n-'+id).value,topic:$('t-'+id).value,enabled:$('e-'+id).checked,no_base:$('b-'+id).checked,
-    off_values:[...document.querySelectorAll('.vs-'+id)].filter(x=>!x.checked).map(x=>x.dataset.k)});
+    off_values:[...document.querySelectorAll('.vs-'+id)].filter(x=>!x.checked).map(x=>x.dataset.k),
+    channel_names:Object.fromEntries([...document.querySelectorAll('.cn-'+id)].map(x=>[x.dataset.i,x.value.trim()]))});
   document.activeElement.blur();devSig='';await tick();
   const m=$('m-'+id);if(m)setMsg(m,r.ok,r.ok?'gespeichert':r.error);
 }

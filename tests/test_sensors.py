@@ -32,7 +32,7 @@ class SensorTest(unittest.TestCase):
         r = rooms(self.state["groups"])
         self.assertEqual(r["3014F711A0000EBD8999A005"], "Balkon")
         # HEATING-Gruppe darf nicht als Raum zählen
-        self.assertEqual(len(set(r.values())), 7)
+        self.assertEqual(len(set(r.values())), 8)
 
     def test_thermostat(self):
         v = vals(by_name(self.devs, "Heizkörper Fenster"))
@@ -82,6 +82,34 @@ class SensorTest(unittest.TestCase):
         v = vals(by_name(analyse_state(st), "Steckdose PC"))
         self.assertIs(v["eingeschaltet_1"], True)
         self.assertIs(v["eingeschaltet_2"], False)
+
+    def test_fussbodenheizung_kanalnamen(self):
+        fal = "3014F711A0000EBD8999A011"
+        d = [x for x in self.devs if x["id"] == fal][0]
+        v = vals(d)
+        self.assertEqual(v["bad/ventil"], 35)          # Name aus der App
+        self.assertEqual(v["ventil_3"], 60)            # ohne Namen
+        self.assertEqual(len(d["channels"]), 6)
+        d = [x for x in analyse_state(self.state, channel_names={fal: {"3": "Wohnzimmer", "1": "Gäste-WC", "x": "kaputt"}})
+             if x["id"] == fal][0]
+        v = vals(d)
+        self.assertEqual(v["gaeste-wc/ventil"], 35)    # eigener Name schlägt App-Name
+        self.assertEqual(v["wohnzimmer/ventil"], 60)
+        self.assertNotIn("bad/ventil", v)
+        lab = [x["label"] for x in d["values"] if x["key"] == "wohnzimmer/ventil"][0]
+        self.assertEqual(lab, "Wohnzimmer · Ventilöffnung")
+        # nur noch ein Kanal ohne Namen → behält trotzdem seine Nummer
+        names = {str(i): f"Kreis {i}" for i in range(1, 6)}
+        d = [x for x in analyse_state(self.state, channel_names={fal: names}) if x["id"] == fal][0]
+        self.assertIn("ventil_6", vals(d))
+        self.assertNotIn("ventil", vals(d))
+
+    def test_einkanalig_ohne_kanalnamen(self):
+        st = sim.make_state()
+        st["devices"]["3014F711A0000EBD8999A002"]["functionalChannels"]["1"]["label"] = "Irgendwas"
+        d = by_name(analyse_state(st), "Wandthermostat", "Wohnzimmer")
+        self.assertIn("temperatur", vals(d))
+        self.assertEqual(d["channels"], [])
 
     def test_rohmodus(self):
         v = vals(by_name(analyse_state(self.state, raw_mode=True), "Heizkörper Fenster"))

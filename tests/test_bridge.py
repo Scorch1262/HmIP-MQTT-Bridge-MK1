@@ -217,9 +217,8 @@ class BridgeTest(Base):
         self.assertTrue(wait(lambda: self.r(f"{t}/rssi_geraet") is None))
         self.assertTrue(wait(lambda: self.r(f"{t}/abs_feuchte") is None))
         self.assertEqual(self.r(f"{t}/temperatur"), "21.6")
-        js = json.loads(self.r(f"{t}/json"))
-        self.assertNotIn("abs_feuchte", js)
-        self.assertIn("luftfeuchte", js)
+        self.assertTrue(wait(lambda: "abs_feuchte" not in json.loads(self.r(f"{t}/json") or "{}")))
+        self.assertIn("luftfeuchte", json.loads(self.r(f"{t}/json")))
         self.assertEqual(self.cfg.device(did)["off_values"], ["abs_feuchte", "rssi_ap", "rssi_geraet"])
         # abgewählte Werte werden auch bei Änderungen nicht gesendet
         self.sim.set(did, 1, "vaporAmount", 12.3)
@@ -234,6 +233,30 @@ class BridgeTest(Base):
         self.assertTrue(wait(lambda: self.r(f"{t}/abs_feuchte") == "12.3"))
         self.assertNotIn("off_values", self.cfg.device(did))
         r = self.post("/api/device", {"id": did, "off_values": "kaputt"})
+        self.assertFalse(r["ok"])
+
+    def test_kanalnamen(self):
+        fal = "3014F711A0000EBD8999A011"
+        t = "hauswirtschaft/fussbodenheizung"
+        self.assertTrue(wait(lambda: self.r(f"{t}/bad/ventil") == "35"))
+        self.assertEqual(self.r(f"{t}/ventil_3"), "60")
+        # Kanal 3 benennen, Kanal 4 abwählen
+        r = self.post("/api/device", {"id": fal, "name": "", "topic": "", "enabled": True,
+                                      "off_values": ["ventil_4"], "channel_names": {"3": "Wohnzimmer", "4": "Flur", "1": ""}})
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(wait(lambda: self.r(f"{t}/wohnzimmer/ventil") == "60"))
+        self.assertTrue(wait(lambda: self.r(f"{t}/ventil_3") is None))
+        self.assertIsNone(self.r(f"{t}/flur/ventil"))           # abgewählt – auch nach dem Umbenennen
+        self.assertIsNone(self.r(f"{t}/ventil_4"))
+        self.assertEqual(self.cfg.device(fal)["off_values"], ["flur/ventil"])
+        self.assertEqual(self.cfg.device(fal)["channel_names"], {"3": "Wohnzimmer", "4": "Flur"})
+        self.assertTrue(wait(lambda: json.loads(self.r(f"{t}/json") or "{}").get("wohnzimmer/ventil") == 60))
+        # Ereignis auf dem benannten Kanal
+        self.sim.set(fal, 3, "valvePosition", 0.8)
+        self.assertTrue(wait(lambda: self.r(f"{t}/wohnzimmer/ventil") == "80"))
+        d = [x for x in self.get("/api/data")["devices"] if x["id"] == fal][0]
+        self.assertEqual([c["name"] for c in d["channels"]][:4], ["", "", "Wohnzimmer", "Flur"])
+        r = self.post("/api/device", {"id": fal, "channel_names": {"3": "x" * 61}})
         self.assertFalse(r["ok"])
 
     def test_leeres_basis_topic(self):

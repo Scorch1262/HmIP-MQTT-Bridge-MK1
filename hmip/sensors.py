@@ -47,6 +47,11 @@ FIELDS = {
     # Heizung
     "valvePosition": ("ventil", "Ventilöffnung", "%", "num", 0, 100),
     "valveState": ("ventil_status", "Ventilstatus", "", "text", 0, VALVE),
+    "dewPointAlarmActive": ("taupunktalarm", "Taupunktalarm", "", "bool", 0, None),
+    "emergencyOperationActive": ("notbetrieb", "Notbetrieb", "", "bool", 0, None),
+    "frostProtectionActive": ("frostschutz", "Frostschutz aktiv", "", "bool", 0, None),
+    "humidityLimiterAlarm": ("feuchtealarm", "Feuchtebegrenzer Alarm", "", "bool", 0, None),
+    "humidityLimiterPreAlarm": ("feuchte_voralarm", "Feuchtebegrenzer Voralarm", "", "bool", 0, None),
     # Fenster, Türen, Bewegung
     "windowState": ("fenster", "Fenster", "", "text", 0, WINDOW),
     "doorState": ("tor", "Tor", "", "text", 0, DOOR),
@@ -136,6 +141,10 @@ TYPE_NAMES = {
     "WEATHER_SENSOR_PRO": "Wettersensor", "HOME_CONTROL_ACCESS_POINT": "Access Point",
     "ACCESS_POINT": "Access Point", "TORMATIC_MODULE": "Torantrieb", "TILT_VIBRATION_SENSOR": "Neigungssensor",
     "ACCELERATION_SENSOR": "Beschleunigungssensor", "ENERGY_SENSORS_INTERFACE": "Stromzähler-Sensor",
+    "FLOOR_TERMINAL_BLOCK_6": "Fußbodenheizungsaktor", "FLOOR_TERMINAL_BLOCK_8": "Fußbodenheizungsaktor",
+    "FLOOR_TERMINAL_BLOCK_10": "Fußbodenheizungsaktor", "FLOOR_TERMINAL_BLOCK_12": "Fußbodenheizungsaktor",
+    "WIRED_FLOOR_TERMINAL_BLOCK_6": "Fußbodenheizungsaktor", "WIRED_FLOOR_TERMINAL_BLOCK_10": "Fußbodenheizungsaktor",
+    "WIRED_FLOOR_TERMINAL_BLOCK_12": "Fußbodenheizungsaktor",
 }
 
 
@@ -198,14 +207,23 @@ def rooms(groups):
     return out
 
 
-def _values(channels, table, raw_mode):
-    """Liefert die Messwerte aller Kanäle; doppelte Schlüssel bekommen _<kanal>."""
-    found = []
+def _sorted_channels(channels):
+    out = []
     for ch_key in sorted(channels, key=lambda k: int(k) if str(k).isdigit() else 0):
         ch = channels[ch_key]
-        if not isinstance(ch, dict):
-            continue
-        idx = ch.get("index", int(ch_key) if str(ch_key).isdigit() else 0)
+        if isinstance(ch, dict):
+            out.append((ch.get("index", int(ch_key) if str(ch_key).isdigit() else 0), ch))
+    return out
+
+
+def _values(channels, table, raw_mode, names=None, multi=False):
+    """Liefert die Messwerte aller Kanäle.
+    names: {kanalnummer: name} – benannte Kanäle bekommen <name>/<wert> als Schlüssel,
+    sonst bekommen doppelte Schlüssel _<kanal>. multi=True (mehrkanaliges Gerät):
+    unbenannte Kanäle ab 1 tragen immer _<kanal>, damit Topics eindeutig und stabil bleiben."""
+    names = names or {}
+    found = []
+    for idx, ch in _sorted_channels(channels):
         seen_keys = set()
         for field, raw in ch.items():
             spec = table.get(field)
@@ -224,18 +242,58 @@ def _values(channels, table, raw_mode):
                     continue
                 found.append({"key": _camel_key(field), "label": field, "unit": "", "kind": kind,
                               "value": val, "field": field, "channel": idx, "raw": True})
+    for v in found:
+        n = names.get(v["channel"])
+        if n:
+            v["channel_name"] = n
+            v["base_label"] = v["label"]
+            v["key"] = f"{slugify(n)}/{v['key']}"
+            v["label"] = f"{n} · {v['label']}"
+        elif multi and v["channel"] > 0:
+            v["key"] = f"{v['key']}_{v['channel']}"
+            v["channel_name"] = f"Kanal {v['channel']}"
+            v["base_label"] = v["label"]
+            v["label"] = f"Kanal {v['channel']} · {v['label']}"
+            v["fixed"] = True
     counts = {}
     for v in found:
         counts[v["key"]] = counts.get(v["key"], 0) + 1
     for v in found:
-        if counts[v["key"]] > 1:
+        if counts[v["key"]] > 1 and not v.pop("fixed", False):
             v["key"] = f"{v['key']}_{v['channel']}"
+        v.pop("fixed", None)
     return found
 
 
-def analyse_device(dev, room="", raw_mode=False):
+def channel_info(channels, own_names=None):
+    """Kanäle mit Messwerten (ohne Kanal 0). Ein Gerät mit mindestens zwei solchen
+    Kanälen (z. B. Fußbodenheizungsaktor) bekommt Kanalnamen: eigener Name aus der
+    Bridge vor Name aus der App. Rückgabe: (Liste für die Oberfläche, {kanal: name})."""
+    own = {}
+    for k, v in (own_names or {}).items():
+        if str(k).isdigit() and str(v).strip():
+            own[int(k)] = str(v).strip()
+    chans = []
+    for idx, ch in _sorted_channels(channels):
+        if idx == 0:
+            continue
+        if not any(f in FIELDS and ch.get(f) is not None for f in ch):
+            continue
+        chans.append({"index": idx, "type": ch.get("functionalChannelType") or "",
+                      "app_label": (ch.get("label") or "").strip(), "name": own.get(idx, "")})
+    names = {}
+    if len(chans) >= 2 or own:
+        for c in chans:
+            n = c["name"] or (c["app_label"] if len(chans) >= 2 else "")
+            if n:
+                names[c["index"]] = n
+    return (chans if len(chans) >= 2 else []), names
+
+
+def analyse_device(dev, room="", raw_mode=False, own_names=None):
     channels = dev.get("functionalChannels") or {}
-    values = _values(channels, FIELDS, raw_mode)
+    chans, names = channel_info(channels, own_names)
+    values = _values(channels, FIELDS, raw_mode, names, multi=bool(chans))
     base = channels.get("0") or channels.get(0) or {}
     unreach = base.get("unreach") if isinstance(base, dict) else None
     model = dev.get("modelType") or ""
@@ -254,6 +312,7 @@ def analyse_device(dev, room="", raw_mode=False):
         "permanent": bool(dev.get("permanentlyReachable")),
         "last_update": int(last / 1000) if isinstance(last, (int, float)) and last > 0 else None,
         "values": values,
+        "channels": chans,
         "virtual": False,
     }
 
@@ -269,18 +328,20 @@ def analyse_weather(home):
     return {
         "id": "weather", "name_auto": "Wetter", "room": "", "model": "Cloud-Wetterdaten",
         "type": "WEATHER", "type_name": city, "firmware": "", "oem": "eQ-3", "available": True,
-        "permanent": True, "last_update": None, "values": values, "virtual": True,
+        "permanent": True, "last_update": None, "values": values, "channels": [], "virtual": True,
     }
 
 
-def analyse_state(state, raw_mode=False, weather=True):
-    """Gesamtzustand → Liste von Geräten mit Messwerten."""
+def analyse_state(state, raw_mode=False, weather=True, channel_names=None):
+    """Gesamtzustand → Liste von Geräten mit Messwerten.
+    channel_names: {geräte_id: {kanal: name}} aus der Konfiguration."""
+    channel_names = channel_names or {}
     room_of = rooms(state.get("groups"))
     out = []
     for did, dev in (state.get("devices") or {}).items():
         if isinstance(dev, dict):
             dev.setdefault("id", did)
-            out.append(analyse_device(dev, room_of.get(dev["id"], ""), raw_mode))
+            out.append(analyse_device(dev, room_of.get(dev["id"], ""), raw_mode, channel_names.get(dev["id"])))
     if weather:
         w = analyse_weather(state.get("home"))
         if w:

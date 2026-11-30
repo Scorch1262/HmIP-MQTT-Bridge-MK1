@@ -187,7 +187,8 @@ def _make_handler(ui):
                     if not isinstance(off, list) or not all(isinstance(k, str) and 0 < len(k) <= 80 for k in off):
                         raise ValueError("Ungültige Werteauswahl")
                     bridge.set_device(str(body.get("id", "")), body.get("name"), str(body.get("topic", "")),
-                                      body.get("enabled", True) is not False, bool(body.get("no_base")), off)
+                                      body.get("enabled", True) is not False, bool(body.get("no_base")), off,
+                                      cn if isinstance(cn := body.get("channel_names"), dict) else None)
                     return self._json({"ok": True})
                 if path == "/api/republish":
                     with bridge.lock:

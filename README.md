@@ -49,6 +49,18 @@ homematic/bridge/version               Programmversion
 
 ![Gerät mit eigenem Topic ohne Basis-Topic](docs/geraete.png)
 
+### Kanalnamen – z. B. Ventile eines Fußbodenheizungsaktors
+
+Geräte mit mehreren gleichartigen Kanälen haben unter *Geräte* einen Bereich **Kanalnamen**. Dazu gehören z. B. die Fußbodenheizungsaktoren HmIP-FAL230-C6/C10, HmIP-FAL24-C6/C10 und HmIP-FALMOT-C12. Dort lässt sich jeder Heizkreis einzeln benennen.
+
+- Benannte Kanäle bekommen ein eigenes Unter-Topic, z. B. `homematic/hauswirtschaft/fussbodenheizung/bad/ventil`.
+- Ein leeres Feld übernimmt den Kanalnamen aus der Homematic-IP-App.
+- Kanäle ohne jeden Namen behalten ihre Nummer: `ventil_6`.
+- Die Übersicht zeigt den Kanalnamen groß und die Wertart klein darunter.
+- Abgewählte Werte bleiben beim Umbenennen eines Kanals abgewählt.
+
+Für den FALMOT-C12 werden je Heizkreis zusätzlich Ventilstatus, Taupunkt- und Feuchtebegrenzer-Alarm, Frostschutz und Notbetrieb übertragen.
+
 ### Welche Werte gesendet werden
 
 Unter *Geräte* zeigt jedes Gerät unter **Werte per MQTT senden** alle seine Werte mit dem aktuellen Inhalt. Nimm den Haken weg, wenn ein Wert nicht übertragen werden soll. Die Schnellwahl bietet **Alle**, **Keine** und **Ohne Gerätestatus**. Letzteres sendet nur die eigentlichen Messwerte, ohne Funkstärke, Duty Cycle, Batterie- und Erreichbarkeitsstatus.
@@ -111,7 +123,7 @@ Alles lässt sich über die Webseite einstellen. Die Datei liegt neben der exe:
 | | `lookup_url` | nur für den Simulator ändern |
 | `mqtt` | `host`, `port`, `user`, `password`, `tls`, `client_id` | Broker |
 | | `base_topic` (darf leer sein), `room_in_topic`, `retain`, `json_topic`, `bool_format`, `republish_s` | Topic-Aufbau und Sendeverhalten |
-| `devices` | `<Geräte-ID>`: `name`, `topic`, `enabled`, `no_base`, `off_values` | eigene Namen/Topics je Gerät, `no_base: true` = ohne Basis-Topic, `off_values` = Liste der Werte, die nicht gesendet werden (z. B. `["rssi_geraet", "rssi_ap"]`) |
+| `devices` | `<Geräte-ID>`: `name`, `topic`, `enabled`, `no_base`, `off_values` | eigene Namen/Topics je Gerät, `no_base: true` = ohne Basis-Topic, `off_values` = Liste der Werte, die nicht gesendet werden (z. B. `["rssi_geraet", "rssi_ap"]`), `channel_names` = Kanalnamen, z. B. `{"1": "Bad", "2": "Küche"}` |
 
 Eine andere Konfigurationsdatei lässt sich als Parameter übergeben: `HmIP-MQTT-Bridge-MK1.exe D:\pfad\config.json`.
 

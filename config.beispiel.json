@@ -28,6 +28,9 @@
     "republish_s": 300
   },
   "devices": {
+    "3014F711A0000EBD8999A011": {
+      "channel_names": {"1": "Bad", "2": "Küche", "3": "Wohnzimmer", "4": "Flur"}
+    },
     "3014F711A0000EBD8999A008": {
       "name": "PC",
       "topic": "strom/pc",
