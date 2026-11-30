@@ -285,7 +285,7 @@ main{padding:18px 20px 40px;max-width:1500px;margin:0 auto}
     </div></div>
     <div class="panel"><div class="ph"><h2>Topics</h2></div><div class="pb">
       <div class="form">
-        <div class="f"><label>Basis-Topic</label><input type="text" id="sBase"></div>
+        <div class="f"><label>Basis-Topic</label><input type="text" id="sBase" placeholder="leer = ohne Basis-Topic"><div class="h">Leer lassen, um Topics ohne Präfix zu senden. Einzelne Geräte lassen sich auch unter „Geräte“ ohne Basis-Topic senden.</div></div>
         <div class="f"><label>Ja/Nein-Werte als</label><select id="sBool"></select></div>
         <div class="f"><label>Alle Werte erneut senden alle</label><input type="number" id="sRep" min="0" max="86400"><div class="h">Sekunden, 0 = nur bei Änderung</div></div>
         <label class="chk f"><input type="checkbox" id="sRoom">Raum im Topic</label>
@@ -389,7 +389,7 @@ function card(d,showStat){
     :'<div class="empty" style="padding:0">Keine Messwerte</div>';
   const meta=[d.model,d.type_name,d.virtual?'':(d.last_update?'Meldung '+ago(d.last_update):'')].filter(Boolean).join(' · ');
   return '<div class="panel dev'+(d.enabled?'':' off')+'"><div class="ph"><span class="dot '+(d.available?'ok':'err')+'"></span><h2>'+esc(d.name)+'</h2>'+
-    '</div><div class="topic tp">'+esc(D.base_topic+'/'+d.topic)+'</div>'+
+    '</div><div class="topic tp">'+esc(d.full_topic)+'</div>'+
     '<div class="meta">'+esc(meta)+'</div>'+badges(d)+'<div class="vals">'+vals+'</div></div>';
 }
 function devMatch(d,q){return !q||(d.name+' '+d.room+' '+d.model+' '+d.type_name).toLowerCase().includes(q)}
@@ -397,7 +397,7 @@ function devMatch(d,q){return !q||(d.name+' '+d.room+' '+d.model+' '+d.type_name
 function render(){
   if(!D)return;
   const C=D.cloud,Q=D.mqtt,A=D.ap;
-  $('sub').textContent='Homematic IP → MQTT · '+D.base_topic+'/…';
+  $('sub').textContent='Homematic IP → MQTT'+(D.base_topic?' · '+D.base_topic+'/…':' · ohne Basis-Topic');
   const cOk=C.connected,qOk=Q.connected,aOk=A.connected;
   $('dC').className=$('dC2').className='dot '+(cOk?'ok':(C.paired&&!C.auth_invalid&&!C.throttled_s?'warn':(C.paired?'err':'')));
   $('dA').className='dot '+(aOk===true?'ok':aOk===false?'err':'');
@@ -456,7 +456,7 @@ function render(){
   }
   if(view==='dev'){
     const q=$('dq').value.toLowerCase();
-    const sig=q+JSON.stringify(D.devices.map(d=>[d.id,d.name,d.topic,d.enabled,d.available,d.room,d.firmware]));
+    const sig=q+JSON.stringify(D.devices.map(d=>[d.id,d.name,d.topic,d.enabled,d.no_base,d.available,d.room,d.firmware]));
     const focused=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#devlist');
     if(sig!==devSig&&!focused){
       devSig=sig;
@@ -466,7 +466,8 @@ function render(){
         '<div class="r"><span class="msg" id="m-'+esc(d.id)+'"></span></div></div><div class="pb">'+
         '<div class="form">'+
         '<div class="f"><label>Name für MQTT</label><input type="text" id="n-'+esc(d.id)+'" value="'+esc(d.name)+'" placeholder="'+esc(d.name_auto)+'"></div>'+
-        '<div class="f"><label>Topic unter '+esc(D.base_topic)+'/</label><input type="text" id="t-'+esc(d.id)+'" value="'+esc(d.topic)+'" placeholder="'+esc(d.topic_auto)+'"></div>'+
+        '<div class="f"><label>Topic'+(D.base_topic&&!d.no_base?' unter '+esc(D.base_topic)+'/':' (ohne Basis-Topic)')+'</label><input type="text" id="t-'+esc(d.id)+'" value="'+esc(d.topic)+'" placeholder="'+esc(d.topic_auto)+'"><div class="h">Ergibt: '+esc(d.full_topic)+'/&lt;wert&gt;</div></div>'+
+        '<label class="chk f"><input type="checkbox" id="b-'+esc(d.id)+'"'+(d.no_base?' checked':'')+(D.base_topic?'':' disabled')+'>Ohne Basis-Topic</label>'+
         '<label class="chk f"><input type="checkbox" id="e-'+esc(d.id)+'"'+(d.enabled?' checked':'')+'>Per MQTT senden</label>'+
         '</div>'+
         '<dl class="kv" style="margin-top:14px">'+
@@ -534,17 +535,17 @@ async function logout(){
   const r=await api('/api/logout',{});setMsg($('cmsg'),r.ok,r.ok?'Abgemeldet':r.error);tick();
 }
 async function saveDev(id){
-  const r=await api('/api/device',{id,name:$('n-'+id).value,topic:$('t-'+id).value,enabled:$('e-'+id).checked});
+  const r=await api('/api/device',{id,name:$('n-'+id).value,topic:$('t-'+id).value,enabled:$('e-'+id).checked,no_base:$('b-'+id).checked});
   document.activeElement.blur();devSig='';await tick();
   const m=$('m-'+id);if(m)setMsg(m,r.ok,r.ok?'gespeichert':r.error);
 }
 
 function preview(){
-  const b=$('sBase').value.trim().replace(/^\/+|\/+$/g,'')||'homematic';
-  const d=$('sRoom').checked?'&lt;raum&gt;/&lt;gerät&gt;':'&lt;gerät&gt;';
-  $('sPrev').innerHTML=esc(b)+'/'+d+'/temperatur → 21.4<br>'+esc(b)+'/'+d+'/luftfeuchte → 48<br>'+esc(b)+'/'+d+'/fenster → geschlossen<br>'+
-    esc(b)+'/'+d+'/verfuegbar → online<br>'+
-    ($('sJson').checked?esc(b)+'/'+d+'/json → {"name":…,"temperatur":21.4,…}<br>':'')+esc(b)+'/status → online / offline';
+  const b=$('sBase').value.trim().replace(/^\/+|\/+$/g,'');
+  const p=(b?esc(b)+'/':'')+($('sRoom').checked?'&lt;raum&gt;/&lt;gerät&gt;':'&lt;gerät&gt;');
+  $('sPrev').innerHTML=p+'/temperatur → 21.4<br>'+p+'/luftfeuchte → 48<br>'+p+'/fenster → geschlossen<br>'+
+    p+'/verfuegbar → online<br>'+
+    ($('sJson').checked?p+'/json → {"name":…,"temperatur":21.4,…}<br>':'')+esc(b||'hmip-bridge')+'/status → online / offline';
 }
 ['sBase','sJson','sRoom'].forEach(i=>{$(i).addEventListener('input',preview);$(i).addEventListener('change',preview)});
 async function loadSettings(){

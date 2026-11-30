@@ -59,7 +59,7 @@ class Bridge:
         self.mqtt.configure(dict(
             host=m["host"].strip(), port=m["port"], user=m["user"], password=m["password"],
             tls=m["tls"], client_id=m["client_id"] or "hmip-mqtt-bridge",
-            will_topic=self.base() + "/status" if m["host"].strip() else "",
+            will_topic=self.sys_base() + "/status" if m["host"].strip() else "",
         ))
 
     def log(self, text):
@@ -68,7 +68,12 @@ class Bridge:
         print(line, flush=True)
 
     def base(self):
-        return topic_part(self.cfg.get("mqtt")["base_topic"]) or "homematic"
+        """Basis-Topic der Geräte – darf leer sein (dann ohne Präfix)."""
+        return topic_part(self.cfg.get("mqtt")["base_topic"])
+
+    def sys_base(self):
+        """Präfix für Status-/Bridge-Topics (bei leerem Basis-Topic "hmip-bridge")."""
+        return self.base() or "hmip-bridge"
 
     # ------------------------------------------------------------ Daten aus der Cloud
     def _on_state(self, state):
@@ -141,12 +146,15 @@ class Bridge:
                 auto = slugify(dev["room"]) + "/" + auto
             dev["topic_auto"] = auto
             t = topic_part(c.get("topic", "")) or auto
-            if t in used:
+            dev["no_base"] = bool(c.get("no_base"))
+            prefix = "" if (dev["no_base"] or not self.base()) else self.base() + "/"
+            if prefix + t in used:
                 t = f"{t}-{did[-4:].lower()}"
-            used.add(t)
+            used.add(prefix + t)
             dev["topic"] = t
+            dev["full_topic"] = prefix + t
             for v in dev["values"]:
-                v["topic"] = f"{self.base()}/{t}/{v['key']}"
+                v["topic"] = f"{dev['full_topic']}/{v['key']}"
 
     def _record_history(self):
         now = time.time()
@@ -187,7 +195,7 @@ class Bridge:
         if not self.mqtt.connected:
             return
         m = self.cfg.get("mqtt")
-        base = self.base()
+        base = self.sys_base()
         self._pub(None, f"{base}/status", "online", force)
         self._pub(None, f"{base}/bridge/cloud", "verbunden" if self.cloud.connected else "getrennt", force)
         ap = self._ap_online()
@@ -197,7 +205,7 @@ class Bridge:
         for did, dev in self.devices.items():
             if not dev.get("enabled", True):
                 continue
-            dt = f"{base}/{dev['topic']}"
+            dt = dev["full_topic"]
             current = {v["topic"] for v in dev["values"]} | {f"{dt}/{x}" for x in ("verfuegbar", "name", "raum", "json")}
             for old in list(self.dev_topics.get(did, ())):   # alte Topics nach Umbenennung räumen
                 if old not in current:
@@ -252,7 +260,7 @@ class Bridge:
                     self._publish_all(force=True)
 
     # ------------------------------------------------------------ Aktionen aus der Weboberfläche
-    def set_device(self, did, name, topic, enabled):
+    def set_device(self, did, name, topic, enabled, no_base=False):
         with self.lock:
             dev = self.devices.get(did)
             if not dev:
@@ -271,6 +279,7 @@ class Bridge:
                 name=name if name and name != dev["name_auto"] else None,
                 topic=topic if topic and topic != auto_topic else None,
                 enabled=None if enabled is not False else False,
+                no_base=True if no_base else None,
             )
             self._assign_topics()
             self._publish_all()
@@ -333,7 +342,7 @@ class Bridge:
             for did, dev in sorted(self.devices.items(), key=lambda x: (x[1]["virtual"], not x[1]["room"], x[1]["room"].lower(),
                                                                          x[1].get("name", "").lower())):
                 d = {k: dev.get(k) for k in ("id", "name", "name_auto", "room", "model", "type", "type_name", "firmware",
-                                             "available", "permanent", "last_update", "topic", "topic_auto",
+                                             "available", "permanent", "last_update", "topic", "topic_auto", "full_topic", "no_base",
                                              "enabled", "virtual")}
                 d["values"] = []
                 for v in dev["values"]:
@@ -349,6 +358,7 @@ class Bridge:
             "version": self.version,
             "uptime": int(time.time() - self.started),
             "base_topic": self.base(),
+            "sys_topic": self.sys_base(),
             "cloud": {
                 "sgtin": format_sgtin(h["sgtin"]),
                 "paired": bool(h["sgtin"] and h["auth_token"]),

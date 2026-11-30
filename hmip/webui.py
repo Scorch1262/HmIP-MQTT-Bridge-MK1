@@ -94,8 +94,8 @@ def _validate_settings(body, cur):
         errs.append("Client-ID darf nicht leer und höchstens 64 Zeichen lang sein")
     m["client_id"] = cid
     bt = str(mq.get("base_topic", m["base_topic"])).strip().strip("/")
-    if not bt or "#" in bt or "+" in bt:
-        errs.append("Basis-Topic darf nicht leer sein und kein # oder + enthalten")
+    if "#" in bt or "+" in bt:
+        errs.append("Basis-Topic darf kein # oder + enthalten (leer = ohne Basis-Topic)")
     m["base_topic"] = bt
     m["room_in_topic"] = bool(mq.get("room_in_topic", m["room_in_topic"]))
     m["retain"] = bool(mq.get("retain", m["retain"]))
@@ -184,7 +184,7 @@ def _make_handler(ui):
                     return self._json({"ok": True})
                 if path == "/api/device":
                     bridge.set_device(str(body.get("id", "")), body.get("name"), str(body.get("topic", "")),
-                                      body.get("enabled", True) is not False)
+                                      body.get("enabled", True) is not False, bool(body.get("no_base")))
                     return self._json({"ok": True})
                 if path == "/api/republish":
                     with bridge.lock:

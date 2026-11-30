@@ -30,7 +30,8 @@
   "devices": {
     "3014F711A0000EBD8999A008": {
       "name": "PC",
-      "topic": "technik/rechner"
+      "topic": "strom/pc",
+      "no_base": true
     }
   }
 }

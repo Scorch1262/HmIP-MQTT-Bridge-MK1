@@ -57,6 +57,7 @@ jobs:
           cp dist/HmIP-MQTT-Bridge-MK1.exe "out/$PKG/"
           cp README.md config.beispiel.json "out/$PKG/"
           cp tools/hmip_cloud_simulator.py "out/$PKG/tools/"
+          cp -r docs "out/$PKG/"
           cd out && 7z a -tzip "$PKG.zip" "$PKG" > /dev/null
           echo "PKG=$PKG" >> "$GITHUB_ENV"
 

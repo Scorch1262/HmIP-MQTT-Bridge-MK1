@@ -193,6 +193,29 @@ class BridgeTest(Base):
         self.assertTrue(r["ok"])
         self.assertTrue(wait(lambda: self.broker.retained.get("neu/heizkoerper-fenster/temperature_offset") == "0.0"))
 
+    def test_geraet_ohne_basis_topic(self):
+        did = "3014F711A0000EBD8999A008"
+        r = self.post("/api/device", {"id": did, "name": "", "topic": "strom/pc", "enabled": True, "no_base": True})
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(wait(lambda: self.broker.retained.get("strom/pc/leistung") == "84.2"))
+        self.assertTrue(wait(lambda: self.r("buero/steckdose-pc/leistung") is None))
+        self.assertTrue(self.cfg.device(did)["no_base"])
+        d = [x for x in self.get("/api/data")["devices"] if x["id"] == did][0]
+        self.assertEqual(d["full_topic"], "strom/pc")
+        # zurück unter das Basis-Topic
+        self.post("/api/device", {"id": did, "name": "", "topic": "strom/pc", "enabled": True, "no_base": False})
+        self.assertTrue(wait(lambda: self.r("strom/pc/leistung") == "84.2"))
+        self.assertTrue(wait(lambda: self.broker.retained.get("strom/pc/leistung") is None))
+
+    def test_leeres_basis_topic(self):
+        r = self.post("/api/settings", {"mqtt": {"base_topic": ""}})
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(wait(lambda: self.broker.retained.get("wohnzimmer/wandthermostat/temperatur") == "21.6"))
+        self.assertTrue(wait(lambda: self.broker.retained.get("wetter/wetterlage") == "leicht bewölkt"))
+        self.assertTrue(wait(lambda: self.broker.retained.get("hmip-bridge/status") == "online"))
+        self.assertTrue(wait(lambda: self.r("wohnzimmer/wandthermostat/temperatur") is None))
+        self.assertTrue(wait(lambda: self.broker.connects[-1].get("will_topic") == "hmip-bridge/status"))
+
     def test_sync_begrenzt(self):
         r = self.post("/api/sync", {})
         self.assertFalse(r["ok"])

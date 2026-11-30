@@ -8,6 +8,8 @@ Holt die Sensordaten eines **Homematic-IP-Systems mit Access Point** (HmIP-HAP2,
 - Weboberfläche im Stil der übrigen Dashboards, auch fürs Handy
 - Eine einzige exe, keine Installation, nur Python-Standardbibliothek
 
+![Übersicht der HmIP-MQTT-Bridge mit Geräten nach Räumen](docs/uebersicht.png)
+
 > Der Access Point hat **keine lokale Schnittstelle**. Alle Daten laufen über die Homematic-IP-Cloud, die Bridge braucht also Internet. Die Schnittstelle ist inoffiziell (dieselbe, die Home Assistant und ioBroker nutzen). eQ-3 kann sie jederzeit ändern.
 
 ---
@@ -39,6 +41,13 @@ homematic/bridge/cloud                 verbunden / getrennt
 homematic/bridge/access_point          online / offline (Access Point ↔ Cloud)
 homematic/bridge/version               Programmversion
 ```
+
+### Topics ohne Basis-Topic
+
+- **Für alle Geräte:** Unter *Einstellungen → Topics* das Feld **Basis-Topic leer lassen**. Dann heißen die Topics z. B. `wohnzimmer/wandthermostat/temperatur`. Die Status-Topics der Bridge landen in diesem Fall unter `hmip-bridge/…` (`hmip-bridge/status`, `hmip-bridge/bridge/cloud`, …).
+- **Für einzelne Geräte:** Unter *Geräte* den Haken **Ohne Basis-Topic** setzen und ein eigenes Topic eintragen, z. B. `strom/pc`. Die Werte gehen dann an `strom/pc/leistung`, `strom/pc/energie` usw., alle anderen Geräte bleiben unter dem Basis-Topic.
+
+![Gerät mit eigenem Topic ohne Basis-Topic](docs/geraete.png)
 
 Umlaute werden umgeschrieben (`Büro` → `buero`). Unter **Geräte** kannst du jedem Gerät einen eigenen Namen oder ein komplett eigenes Topic geben oder es vom Senden ausnehmen. Alle Topics werden standardmäßig mit *retain* gesendet. Wird ein Gerät umbenannt, entfernt oder abgeschaltet, löscht die Bridge seine alten Topics.
 
@@ -92,8 +101,8 @@ Alles lässt sich über die Webseite einstellen. Die Datei liegt neben der exe:
 | | `raw_values` | unbekannte Felder mitsenden |
 | | `lookup_url` | nur für den Simulator ändern |
 | `mqtt` | `host`, `port`, `user`, `password`, `tls`, `client_id` | Broker |
-| | `base_topic`, `room_in_topic`, `retain`, `json_topic`, `bool_format`, `republish_s` | Topic-Aufbau und Sendeverhalten |
-| `devices` | `<Geräte-ID>`: `name`, `topic`, `enabled` | eigene Namen/Topics je Gerät |
+| | `base_topic` (darf leer sein), `room_in_topic`, `retain`, `json_topic`, `bool_format`, `republish_s` | Topic-Aufbau und Sendeverhalten |
+| `devices` | `<Geräte-ID>`: `name`, `topic`, `enabled`, `no_base` | eigene Namen/Topics je Gerät, `no_base: true` = ohne Basis-Topic |
 
 Eine andere Konfigurationsdatei lässt sich als Parameter übergeben: `HmIP-MQTT-Bridge-MK1.exe D:\pfad\config.json`.
 
