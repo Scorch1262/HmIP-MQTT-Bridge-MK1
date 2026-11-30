@@ -207,6 +207,35 @@ class BridgeTest(Base):
         self.assertTrue(wait(lambda: self.r("strom/pc/leistung") == "84.2"))
         self.assertTrue(wait(lambda: self.broker.retained.get("strom/pc/leistung") is None))
 
+    def test_werte_auswaehlen(self):
+        did = "3014F711A0000EBD8999A002"
+        t = "wohnzimmer/wandthermostat"
+        self.assertTrue(wait(lambda: self.r(f"{t}/rssi_geraet") == "-55"))
+        r = self.post("/api/device", {"id": did, "name": "", "topic": "", "enabled": True,
+                                      "off_values": ["rssi_geraet", "rssi_ap", "abs_feuchte"]})
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(wait(lambda: self.r(f"{t}/rssi_geraet") is None))
+        self.assertTrue(wait(lambda: self.r(f"{t}/abs_feuchte") is None))
+        self.assertEqual(self.r(f"{t}/temperatur"), "21.6")
+        js = json.loads(self.r(f"{t}/json"))
+        self.assertNotIn("abs_feuchte", js)
+        self.assertIn("luftfeuchte", js)
+        self.assertEqual(self.cfg.device(did)["off_values"], ["abs_feuchte", "rssi_ap", "rssi_geraet"])
+        # abgewählte Werte werden auch bei Änderungen nicht gesendet
+        self.sim.set(did, 1, "vaporAmount", 12.3)
+        self.sim.set(did, 1, "actualTemperature", 22.2)
+        self.assertTrue(wait(lambda: self.r(f"{t}/temperatur") == "22.2"))
+        self.assertFalse(any(m[0] == f"{t}/abs_feuchte" and m[1] == "12.3" for m in self.broker.msgs))
+        d = [x for x in self.get("/api/data")["devices"] if x["id"] == did][0]
+        self.assertFalse([v for v in d["values"] if v["key"] == "abs_feuchte"][0]["send"])
+        self.assertTrue([v for v in d["values"] if v["key"] == "temperatur"][0]["send"])
+        # wieder alle senden
+        self.post("/api/device", {"id": did, "name": "", "topic": "", "enabled": True, "off_values": []})
+        self.assertTrue(wait(lambda: self.r(f"{t}/abs_feuchte") == "12.3"))
+        self.assertNotIn("off_values", self.cfg.device(did))
+        r = self.post("/api/device", {"id": did, "off_values": "kaputt"})
+        self.assertFalse(r["ok"])
+
     def test_leeres_basis_topic(self):
         r = self.post("/api/settings", {"mqtt": {"base_topic": ""}})
         self.assertTrue(r["ok"], r)

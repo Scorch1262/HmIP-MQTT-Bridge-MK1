@@ -31,7 +31,8 @@
     "3014F711A0000EBD8999A008": {
       "name": "PC",
       "topic": "strom/pc",
-      "no_base": true
+      "no_base": true,
+      "off_values": ["rssi_geraet", "rssi_ap", "duty_cycle_limit", "konfig_ausstehend"]
     }
   }
 }

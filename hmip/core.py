@@ -153,8 +153,11 @@ class Bridge:
             used.add(prefix + t)
             dev["topic"] = t
             dev["full_topic"] = prefix + t
+            off = set(c.get("off_values") or [])
+            dev["off_values"] = sorted(off)
             for v in dev["values"]:
                 v["topic"] = f"{dev['full_topic']}/{v['key']}"
+                v["send"] = v["key"] not in off
 
     def _record_history(self):
         now = time.time()
@@ -206,7 +209,8 @@ class Bridge:
             if not dev.get("enabled", True):
                 continue
             dt = dev["full_topic"]
-            current = {v["topic"] for v in dev["values"]} | {f"{dt}/{x}" for x in ("verfuegbar", "name", "raum", "json")}
+            current = {v["topic"] for v in dev["values"] if v.get("send", True)} | \
+                {f"{dt}/{x}" for x in ("verfuegbar", "name", "raum", "json")}
             for old in list(self.dev_topics.get(did, ())):   # alte Topics nach Umbenennung räumen
                 if old not in current:
                     self.mqtt.publish(old, b"", retain=True)
@@ -220,6 +224,8 @@ class Bridge:
             if dev["last_update"]:
                 js["zuletzt"] = dev["last_update"]
             for v in dev["values"]:
+                if not v.get("send", True):
+                    continue
                 self._pub(did, v["topic"], self._payload(v), force)
                 js[v["key"]] = v["value"]
             if m["json_topic"]:
@@ -260,7 +266,7 @@ class Bridge:
                     self._publish_all(force=True)
 
     # ------------------------------------------------------------ Aktionen aus der Weboberfläche
-    def set_device(self, did, name, topic, enabled, no_base=False):
+    def set_device(self, did, name, topic, enabled, no_base=False, off_values=None):
         with self.lock:
             dev = self.devices.get(did)
             if not dev:
@@ -280,6 +286,7 @@ class Bridge:
                 topic=topic if topic and topic != auto_topic else None,
                 enabled=None if enabled is not False else False,
                 no_base=True if no_base else None,
+                off_values=sorted(set(off_values)) if off_values else None,
             )
             self._assign_topics()
             self._publish_all()
@@ -342,7 +349,7 @@ class Bridge:
             for did, dev in sorted(self.devices.items(), key=lambda x: (x[1]["virtual"], not x[1]["room"], x[1]["room"].lower(),
                                                                          x[1].get("name", "").lower())):
                 d = {k: dev.get(k) for k in ("id", "name", "name_auto", "room", "model", "type", "type_name", "firmware",
-                                             "available", "permanent", "last_update", "topic", "topic_auto", "full_topic", "no_base",
+                                             "available", "permanent", "last_update", "topic", "topic_auto", "full_topic", "no_base", "off_values",
                                              "enabled", "virtual")}
                 d["values"] = []
                 for v in dev["values"]:

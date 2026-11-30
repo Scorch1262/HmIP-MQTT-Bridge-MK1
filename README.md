@@ -49,6 +49,15 @@ homematic/bridge/version               Programmversion
 
 ![Gerät mit eigenem Topic ohne Basis-Topic](docs/geraete.png)
 
+### Welche Werte gesendet werden
+
+Unter *Geräte* zeigt jedes Gerät unter **Werte per MQTT senden** alle seine Werte mit dem aktuellen Inhalt. Nimm den Haken weg, wenn ein Wert nicht übertragen werden soll. Die Schnellwahl bietet **Alle**, **Keine** und **Ohne Gerätestatus**. Letzteres sendet nur die eigentlichen Messwerte, ohne Funkstärke, Duty Cycle, Batterie- und Erreichbarkeitsstatus.
+
+- Ein abgewählter Wert wird im Broker gelöscht und taucht auch im JSON-Topic des Geräts nicht mehr auf.
+- Auf der Webseite bleibt er sichtbar: In der Übersicht ist er abgeblendet, in der Werte-Tabelle steht „nicht gesendet“.
+- Neue Werte, die ein Gerät später liefert, werden automatisch gesendet.
+- `verfuegbar`, `name` und `raum` werden immer gesendet, solange das Gerät per MQTT eingeschaltet ist.
+
 Umlaute werden umgeschrieben (`Büro` → `buero`). Unter **Geräte** kannst du jedem Gerät einen eigenen Namen oder ein komplett eigenes Topic geben oder es vom Senden ausnehmen. Alle Topics werden standardmäßig mit *retain* gesendet. Wird ein Gerät umbenannt, entfernt oder abgeschaltet, löscht die Bridge seine alten Topics.
 
 ### Werte (Auswahl)
@@ -102,7 +111,7 @@ Alles lässt sich über die Webseite einstellen. Die Datei liegt neben der exe:
 | | `lookup_url` | nur für den Simulator ändern |
 | `mqtt` | `host`, `port`, `user`, `password`, `tls`, `client_id` | Broker |
 | | `base_topic` (darf leer sein), `room_in_topic`, `retain`, `json_topic`, `bool_format`, `republish_s` | Topic-Aufbau und Sendeverhalten |
-| `devices` | `<Geräte-ID>`: `name`, `topic`, `enabled`, `no_base` | eigene Namen/Topics je Gerät, `no_base: true` = ohne Basis-Topic |
+| `devices` | `<Geräte-ID>`: `name`, `topic`, `enabled`, `no_base`, `off_values` | eigene Namen/Topics je Gerät, `no_base: true` = ohne Basis-Topic, `off_values` = Liste der Werte, die nicht gesendet werden (z. B. `["rssi_geraet", "rssi_ap"]`) |
 
 Eine andere Konfigurationsdatei lässt sich als Parameter übergeben: `HmIP-MQTT-Bridge-MK1.exe D:\pfad\config.json`.
 

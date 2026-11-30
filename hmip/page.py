@@ -146,6 +146,16 @@ main{padding:18px 20px 40px;max-width:1500px;margin:0 auto}
 .filters .sel{background:var(--bg2);border:1px solid var(--line2);padding:6px 10px;font-family:var(--mono);font-size:12px;outline:none}
 .val.t .n{font-size:15px;white-space:normal;line-height:1.25;margin-top:7px}
 .dev .tp{padding:6px 14px 0;font-size:11px}
+.vsel{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 10px}
+.vchk{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line);padding:7px 9px;background:rgba(11,14,17,.5);cursor:pointer;min-width:0}
+.f .vchk{display:flex;margin:0;font-size:inherit;letter-spacing:0;text-transform:none;color:var(--txt)}
+.vchk:hover{border-color:var(--line2)}
+.vchk input{accent-color:var(--amber);width:15px;height:15px;margin:1px 0 0;flex:none}
+.vchk div{min-width:0}
+.vchk span{font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vchk small{display:block;font-family:var(--mono);font-size:10.5px;line-height:1.6;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vchk.no span{color:var(--mute);text-decoration:line-through}
+.val.ns{opacity:.38}
 .big-ok{color:var(--green)}.big-err{color:var(--red)}.big-warn{color:var(--amber)}
 @media (max-width:900px){.two{grid-template-columns:1fr}}
 @media (max-width:600px){
@@ -384,7 +394,7 @@ function badges(d){
 }
 function card(d,showStat){
   const vs=d.values.filter(v=>showStat||!STATUS.has(base(v.key)));
-  const vals=vs.length?vs.map(v=>'<div class="val c-'+esc(base(v.key))+(v.kind==='text'?' t':'')+'"><div class="l">'+esc(v.label)+'</div><div class="n">'+fmtVal(v)+'</div>'+
+  const vals=vs.length?vs.map(v=>'<div class="val c-'+esc(base(v.key))+(v.kind==='text'?' t':'')+(v.send?'':' ns')+'"'+(v.send?'':' title="wird nicht per MQTT gesendet"')+'><div class="l">'+esc(v.label)+'</div><div class="n">'+fmtVal(v)+'</div>'+
     (v.kind==='num'?spark(v.hist,COL[base(v.key)]||'#8796a3'):'')+'</div>').join('')
     :'<div class="empty" style="padding:0">Keine Messwerte</div>';
   const meta=[d.model,d.type_name,d.virtual?'':(d.last_update?'Meldung '+ago(d.last_update):'')].filter(Boolean).join(' · ');
@@ -449,14 +459,14 @@ function render(){
     D.devices.forEach(d=>d.values.forEach(v=>{
       const s=(d.name+' '+d.room+' '+v.label+' '+v.topic).toLowerCase();
       if(q&&!s.includes(q))return;
-      rows.push('<tr class="'+(d.enabled?'':'off')+'"><td>'+esc(d.room||'–')+'</td><td>'+esc(d.name)+'</td><td>'+esc(v.label)+'</td><td class="num">'+fmtVal(v)+'</td><td><span class="topic">'+esc(v.topic)+'</span></td><td class="m">'+esc(v.payload)+'</td><td class="m" style="color:var(--mute)">K'+v.channel+' · '+esc(v.field)+'</td></tr>');
+      rows.push('<tr class="'+(d.enabled?'':'off')+'"><td>'+esc(d.room||'–')+'</td><td>'+esc(d.name)+'</td><td>'+esc(v.label)+'</td><td class="num">'+fmtVal(v)+'</td><td>'+(v.send?'<span class="topic">'+esc(v.topic)+'</span>':'<span class="no">nicht gesendet</span>')+'</td><td class="m">'+(v.send?esc(v.payload):'')+'</td><td class="m" style="color:var(--mute)">K'+v.channel+' · '+esc(v.field)+'</td></tr>');
     }));
     $('valtbl').innerHTML='<tr><th>Raum</th><th>Gerät</th><th>Messwert</th><th style="text-align:right">Wert</th><th>MQTT-Topic</th><th>Payload</th><th>HmIP-Feld</th></tr>'+
       (rows.join('')||'<tr><td colspan="7" class="empty">Keine Werte</td></tr>');
   }
   if(view==='dev'){
     const q=$('dq').value.toLowerCase();
-    const sig=q+JSON.stringify(D.devices.map(d=>[d.id,d.name,d.topic,d.enabled,d.no_base,d.available,d.room,d.firmware]));
+    const sig=q+JSON.stringify(D.devices.map(d=>[d.id,d.name,d.topic,d.enabled,d.no_base,d.available,d.room,d.firmware,d.off_values,d.values.map(v=>v.key)]));
     const focused=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#devlist');
     if(sig!==devSig&&!focused){
       devSig=sig;
@@ -475,7 +485,13 @@ function render(){
         '<dt>Modell</dt><dd>'+esc(d.model||'–')+(d.type_name?' · '+esc(d.type_name):'')+'</dd>'+
         '<dt>Typ</dt><dd>'+esc(d.type||'–')+'</dd><dt>Firmware</dt><dd>'+esc(d.firmware||'–')+'</dd>'+
         '<dt>Geräte-ID</dt><dd>'+esc(d.virtual?'–':d.id)+'</dd><dt>Letzte Meldung</dt><dd>'+(d.last_update?new Date(d.last_update*1000).toLocaleString('de-DE'):'–')+'</dd>'+
-        '<dt>Messwerte</dt><dd>'+(d.values.map(v=>esc(v.key)).join(', ')||'–')+'</dd></dl>'+
+        '</dl>'+
+        '<div class="f" style="margin-top:16px"><label>Werte per MQTT senden ('+d.values.filter(v=>v.send).length+' von '+d.values.length+')</label>'+
+        (d.values.length?'<div class="vsel">'+d.values.map(v=>'<label class="vchk'+(v.send?'':' no')+'"><input type="checkbox" class="vs-'+esc(d.id)+'" data-k="'+esc(v.key)+'"'+(v.send?' checked':'')+' onchange="this.parentNode.classList.toggle(\'no\',!this.checked)">'+
+          '<div><span>'+esc(v.label)+'</span><small>'+esc(v.key)+' · '+esc(v.payload||'–')+(v.unit?' '+esc(v.unit):'')+'</small></div></label>').join('')+'</div>'+
+          '<div class="acts" style="margin-top:8px"><button class="btn" onclick="selVals(\''+esc(d.id)+'\',\'all\')">Alle</button><button class="btn" onclick="selVals(\''+esc(d.id)+'\',\'none\')">Keine</button>'+
+          '<button class="btn" onclick="selVals(\''+esc(d.id)+'\',\'meas\')">Ohne Gerätestatus</button></div>'
+          :'<div class="empty" style="padding:0">Keine Werte</div>')+'</div>'+
         '<div class="acts"><button class="btn pri" onclick="saveDev(\''+esc(d.id)+'\')">Speichern</button></div>'+
         '</div></div>';
       }).join(''):'<div class="panel empty">Keine Geräte.</div>';
@@ -535,11 +551,18 @@ async function logout(){
   const r=await api('/api/logout',{});setMsg($('cmsg'),r.ok,r.ok?'Abgemeldet':r.error);tick();
 }
 async function saveDev(id){
-  const r=await api('/api/device',{id,name:$('n-'+id).value,topic:$('t-'+id).value,enabled:$('e-'+id).checked,no_base:$('b-'+id).checked});
+  const r=await api('/api/device',{id,name:$('n-'+id).value,topic:$('t-'+id).value,enabled:$('e-'+id).checked,no_base:$('b-'+id).checked,
+    off_values:[...document.querySelectorAll('.vs-'+id)].filter(x=>!x.checked).map(x=>x.dataset.k)});
   document.activeElement.blur();devSig='';await tick();
   const m=$('m-'+id);if(m)setMsg(m,r.ok,r.ok?'gespeichert':r.error);
 }
 
+function selVals(id,mode){
+  document.querySelectorAll('.vs-'+id).forEach(x=>{
+    x.checked=mode==='all'||(mode==='meas'&&!STATUS.has(base(x.dataset.k)));
+    x.parentNode.classList.toggle('no',!x.checked);
+  });
+}
 function preview(){
   const b=$('sBase').value.trim().replace(/^\/+|\/+$/g,'');
   const p=(b?esc(b)+'/':'')+($('sRoom').checked?'&lt;raum&gt;/&lt;gerät&gt;':'&lt;gerät&gt;');
