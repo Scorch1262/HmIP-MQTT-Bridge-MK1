@@ -1,0 +1,36 @@
+{
+  "web": {
+    "port": 8099,
+    "bind": "0.0.0.0"
+  },
+  "hmip": {
+    "sgtin": "",
+    "auth_token": "",
+    "client_id": "",
+    "client_name": "HmIP-MQTT-Bridge",
+    "lookup_url": "https://lookup.homematic.com:48335/getHost",
+    "full_sync_min": 360,
+    "weather": true,
+    "raw_values": false
+  },
+  "mqtt": {
+    "host": "192.168.200.10",
+    "port": 1883,
+    "user": "",
+    "password": "",
+    "tls": false,
+    "client_id": "hmip-mqtt-bridge",
+    "base_topic": "homematic",
+    "room_in_topic": true,
+    "retain": true,
+    "bool_format": "true/false",
+    "json_topic": true,
+    "republish_s": 300
+  },
+  "devices": {
+    "3014F711A0000EBD8999A008": {
+      "name": "PC",
+      "topic": "technik/rechner"
+    }
+  }
+}
