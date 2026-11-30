@@ -385,24 +385,24 @@ const COL={temperatur:'#ffc463',ventiltemperatur:'#ffc463',solltemperatur:'#f5a5
 function dur(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?d+' d '+h+' h':h?h+' h '+m+' min':m+' min'}
 function ago(ts){if(!ts)return '–';const s=Math.max(0,Date.now()/1000-ts);return s<60?'gerade eben':'vor '+dur(s)}
 function vget(d,k){const v=d.values.find(x=>x.key===k);return v?v.value:undefined}
+function vsent(d,k){const v=d.values.find(x=>x.key===k&&x.send);return v?v.value:undefined}
 function badges(d){
   let b=[];
   if(!d.available)b.push('<span class="bdg err">nicht erreichbar</span>');
-  const lb=vget(d,'batterie_schwach');
+  const lb=vsent(d,'batterie_schwach');
   if(lb===true)b.push('<span class="bdg err">Batterie schwach</span>');
   else if(lb===false)b.push('<span class="bdg ok">Batterie ok</span>');
-  if(vget(d,'konfig_ausstehend'))b.push('<span class="bdg warn">Konfiguration ausstehend</span>');
-  if(vget(d,'duty_cycle_limit'))b.push('<span class="bdg warn">Duty-Cycle-Limit</span>');
-  if(vget(d,'sabotage'))b.push('<span class="bdg err">Sabotage</span>');
-  const r=vget(d,'rssi_geraet');if(r!==undefined)b.push('<span class="bdg">'+r+' dBm</span>');
-  if(!d.enabled)b.push('<span class="bdg">MQTT aus</span>');
+  if(vsent(d,'konfig_ausstehend'))b.push('<span class="bdg warn">Konfiguration ausstehend</span>');
+  if(vsent(d,'duty_cycle_limit'))b.push('<span class="bdg warn">Duty-Cycle-Limit</span>');
+  if(vsent(d,'sabotage'))b.push('<span class="bdg err">Sabotage</span>');
+  const r=vsent(d,'rssi_geraet');if(r!==undefined)b.push('<span class="bdg">'+r+' dBm</span>');
   return b.length?'<div class="badges">'+b.join('')+'</div>':'';
 }
 function card(d,showStat){
-  const vs=d.values.filter(v=>showStat||!STATUS.has(base(v.key)));
+  const vs=d.values.filter(v=>v.send&&(showStat||!STATUS.has(base(v.key))));
   const vals=vs.length?vs.map(v=>'<div class="val c-'+esc(base(v.key))+(v.kind==='text'?' t':'')+(v.send?'':' ns')+'" title="'+esc(v.label)+(v.send?'':' – wird nicht per MQTT gesendet')+'"><div class="l">'+esc(v.channel_name||v.label)+'</div>'+(v.channel_name?'<div class="l2">'+esc(v.base_label||'')+'</div>':'')+'<div class="n">'+fmtVal(v)+'</div>'+
     (v.kind==='num'?spark(v.hist,COL[base(v.key)]||'#8796a3'):'')+'</div>').join('')
-    :'<div class="empty" style="padding:0">Keine Messwerte</div>';
+    :'<div class="empty" style="padding:0">Keine gesendeten Messwerte</div>';
   const meta=[d.model,d.type_name,d.virtual?'':(d.last_update?'Meldung '+ago(d.last_update):'')].filter(Boolean).join(' · ');
   return '<div class="panel dev'+(d.enabled?'':' off')+'"><div class="ph"><span class="dot '+(d.available?'ok':'err')+'"></span><h2>'+esc(d.name)+'</h2>'+
     '</div><div class="topic tp">'+esc(d.full_topic)+'</div>'+
@@ -430,28 +430,29 @@ function render(){
     $('kCs').textContent=C.paired?(C.sgtin+(cOk?' · '+C.events.toLocaleString('de-DE')+' Ereignisse':'')):'unter „Verbindung“ anmelden';
     $('kQ').textContent=qOk?'verbunden':(Q.host?'getrennt':'nicht eingerichtet');
     $('kQs').textContent=Q.host?(Q.host+':'+Q.port):'unter Einstellungen eintragen';
-    $('kD').textContent=real.filter(d=>d.available).length+' / '+real.length;
-    $('kDs').textContent=D.devices.reduce((a,d)=>a+d.values.filter(v=>!STATUS.has(base(v.key))).length,0)+' Messwerte';
-    const lowb=real.filter(d=>vget(d,'batterie_schwach')===true).length,unr=real.filter(d=>!d.available).length;
+    const shown=D.devices.filter(d=>d.enabled),sreal=shown.filter(d=>!d.virtual);
+    $('kD').textContent=sreal.filter(d=>d.available).length+' / '+sreal.length;
+    $('kDs').textContent=shown.reduce((a,d)=>a+d.values.filter(v=>v.send&&!STATUS.has(base(v.key))).length,0)+' Messwerte';
+    const lowb=sreal.filter(d=>vsent(d,'batterie_schwach')===true).length,unr=sreal.filter(d=>!d.available).length;
     $('kH').innerHTML=(lowb+unr)?'<span class="big-err">'+(lowb+unr)+'</span>':'<span class="big-ok">keine</span>';
     $('kHs').textContent=lowb+' Batterie schwach · '+unr+' nicht erreichbar';
     $('kS').textContent=Q.sent.toLocaleString('de-DE');
     $('kSs').textContent='Nachrichten · läuft seit '+dur(D.uptime);
-    const rooms=[...new Set(D.devices.map(d=>d.virtual?'Cloud':(d.room||'Ohne Raum')))];
+    const rooms=[...new Set(shown.map(d=>d.virtual?'Cloud':(d.room||'Ohne Raum')))];
     const rs=rooms.join('|');
     if(rs!==roomSig){roomSig=rs;const cur=$('oroom').value;
       $('oroom').innerHTML='<option value="">Alle Räume</option>'+rooms.map(r=>'<option'+(r===cur?' selected':'')+'>'+esc(r)+'</option>').join('');}
     const q=$('oq').value.toLowerCase(),rf=$('oroom').value,st=$('ostat').checked;
-    if(!D.devices.length){
+    if(!shown.length){
       $('devs').innerHTML='<div class="panel empty">'+(!C.paired?'Noch nicht am Access Point angemeldet – unter „Verbindung“ die Access-Point-ID eintragen und anmelden.':
-        (C.have_state?'Am Access Point sind keine Geräte angelernt.':'Lade Geräte aus der Cloud …'))+'</div>';
+        (!C.have_state?'Lade Geräte aus der Cloud …':(D.devices.length?'Alle Geräte sind vom Senden ausgenommen – unter „Geräte“ einschalten.':'Am Access Point sind keine Geräte angelernt.')))+'</div>';
     }else{
       let html='',cur=null;
-      D.devices.forEach(d=>{
+      shown.forEach(d=>{
         const r=d.virtual?'Cloud':(d.room||'Ohne Raum');
         if(rf&&r!==rf)return;if(!devMatch(d,q))return;
         if(r!==cur){if(cur!==null)html+='</div>';cur=r;
-          const n=D.devices.filter(x=>(x.virtual?'Cloud':(x.room||'Ohne Raum'))===r).length;
+          const n=shown.filter(x=>(x.virtual?'Cloud':(x.room||'Ohne Raum'))===r).length;
           html+='<div class="rblk"><div class="room">'+esc(r)+' <b>'+n+'</b></div>'}
         html+=card(d,st);
       });

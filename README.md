@@ -66,7 +66,8 @@ Für den FALMOT-C12 werden je Heizkreis zusätzlich Ventilstatus, Taupunkt- und 
 Unter *Geräte* zeigt jedes Gerät unter **Werte per MQTT senden** alle seine Werte mit dem aktuellen Inhalt. Nimm den Haken weg, wenn ein Wert nicht übertragen werden soll. Die Schnellwahl bietet **Alle**, **Keine** und **Ohne Gerätestatus**. Letzteres sendet nur die eigentlichen Messwerte, ohne Funkstärke, Duty Cycle, Batterie- und Erreichbarkeitsstatus.
 
 - Ein abgewählter Wert wird im Broker gelöscht und taucht auch im JSON-Topic des Geräts nicht mehr auf.
-- Auf der Webseite bleibt er sichtbar: In der Übersicht ist er abgeblendet, in der Werte-Tabelle steht „nicht gesendet“.
+- In der **Übersicht** taucht er nicht mehr auf, ebenso wie Geräte, bei denen „Per MQTT senden“ ausgeschaltet ist. Die Kennzahlen oben zählen nur die angezeigten Geräte und Werte.
+- In der Werte-Tabelle bleibt er mit dem Hinweis „nicht gesendet“ stehen. Unter *Geräte* lässt er sich jederzeit wieder einschalten.
 - Neue Werte, die ein Gerät später liefert, werden automatisch gesendet.
 - `verfuegbar`, `name` und `raum` werden immer gesendet, solange das Gerät per MQTT eingeschaltet ist.
 
