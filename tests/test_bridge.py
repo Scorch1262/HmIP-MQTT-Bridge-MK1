@@ -166,6 +166,25 @@ class BridgeTest(Base):
         self.assertIn("HmIP-MQTT-Bridge", html)
         self.assertIn("vtest", html)
 
+    def test_app_symbole(self):
+        import struct
+        base = f"http://127.0.0.1:{self.port}"
+        for path, size in (("/apple-touch-icon.png", 180), ("/apple-touch-icon-precomposed.png", 180),
+                           ("/icon-192.png", 192), ("/icon-512.png", 512)):
+            with urllib.request.urlopen(base + path, timeout=5) as r:
+                data = r.read()
+                self.assertEqual(r.headers["Content-Type"], "image/png")
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">II", data[16:24]), (size, size), path)
+        with urllib.request.urlopen(base + "/manifest.webmanifest", timeout=5) as r:
+            m = json.loads(r.read().decode())
+        self.assertEqual(m["display"], "standalone")
+        self.assertIn("/icon-512.png", [i["src"] for i in m["icons"]])
+        with urllib.request.urlopen(base + "/", timeout=5) as r:
+            html = r.read().decode()
+        self.assertIn('rel="apple-touch-icon"', html)
+        self.assertIn('rel="manifest"', html)
+
     def test_geraet_umbenennen_und_abschalten(self):
         did = "3014F711A0000EBD8999A008"
         r = self.post("/api/device", {"id": did, "name": "PC", "topic": "", "enabled": True})

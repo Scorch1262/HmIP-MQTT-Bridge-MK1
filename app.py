@@ -18,7 +18,7 @@ from hmip.core import Bridge
 from hmip.webui import WebUI
 
 APP_NAME = "HmIP-MQTT-Bridge-MK1"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 
 
 def local_ips():

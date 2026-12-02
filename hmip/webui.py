@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from .cloud import CloudError
 from .config import BOOL_FORMATS
+from .icons import ICONS, MANIFEST
 from .page import PAGE
 
 
@@ -127,12 +128,12 @@ def _make_handler(ui):
         def log_message(self, *a):
             pass
 
-        def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        def _send(self, code, body, ctype="application/json; charset=utf-8", cache="no-store"):
             data = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(data)
 
@@ -157,8 +158,10 @@ def _make_handler(ui):
                 return self._json(bridge.snapshot())
             if path == "/api/settings":
                 return self._json(_settings_view(cfg))
-            if path == "/favicon.ico":
-                return self._send(204, b"", "image/x-icon")
+            if path in ICONS:
+                return self._send(200, ICONS[path], "image/png", "public, max-age=86400")
+            if path == "/manifest.webmanifest":
+                return self._send(200, MANIFEST, "application/manifest+json; charset=utf-8", "public, max-age=3600")
             self._send(404, "Nicht gefunden", "text/plain; charset=utf-8")
 
         def do_POST(self):

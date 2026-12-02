@@ -25,6 +25,12 @@ Holt die Sensordaten eines **Homematic-IP-Systems mit Access Point** (HmIP-HAP2,
 
 In der Homematic-IP-App erscheint die Bridge danach als **HmIP-MQTT-Bridge** unter den Zugriffsberechtigungen. Dort lässt sie sich jederzeit wieder entfernen.
 
+## Als Web-App auf iPad und iPhone
+
+In Safari die Webseite der Bridge öffnen, dann **Teilen → Zum Home-Bildschirm**. Die Bridge erscheint dort mit eigenem Symbol und dem Namen **HmIP-Bridge**. Sie startet danach im Vollbild ohne Adressleiste, wie eine App. Auch Android/Chrome („App installieren“) nutzen Symbol und Namen.
+
+Hattest du die Seite schon vor Version 1.5.0 abgelegt, zeigt iOS noch das alte Bildschirmfoto als Symbol. Den Eintrag löschen und neu hinzufügen.
+
 ## MQTT-Topics
 
 Standard (Basis-Topic `homematic`, Raum im Topic an):
